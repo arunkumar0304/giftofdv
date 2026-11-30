@@ -1,14 +1,30 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Living ASCII Portrait</title>
+  <meta name="viewport"
+    content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>A Gift for my Girl</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
+
 <body>
-  <canvas id="wallpaper" aria-label="Gift for my girl"></canvas>
+  <canvas id="wallpaper" aria-label="A Gift for my Girl"></canvas>
+  <main id="desktop-only-notice" class="desktop-only-notice" role="alert" aria-labelledby="desktop-only-title" hidden>
+    <div class="desktop-only-card">
+      <svg class="desktop-only-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"
+        stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <rect x="2" y="3" width="20" height="14" rx="2" />
+        <path d="M8 21h8" />
+        <path d="M12 17v4" />
+      </svg>
+      <h1 id="desktop-only-title">Open in desktop mode only</h1>
+      <p>This experience is designed for desktop view. Please open it on a desktop browser.</p>
+    </div>
+  </main>
   <script src="portrait-data.js"></script>
   <script src="wallpaper.js"></script>
 </body>
+
 </html>

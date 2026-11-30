@@ -183,11 +183,46 @@
   let glowCnt = 0;
 
   // =========================================================================
-  // 1. VIEWPORT & CAMERA SYSTEM (Phase 2 Cinematic Face Zoom + Responsive Fit)
+  // 1. VIEWPORT, DESKTOP-MODE GATE & CAMERA SYSTEM (Phase 2 Cinematic Face Zoom)
   // =========================================================================
+  const DESKTOP_MIN_WIDTH = 1024;
+  const DESKTOP_MIN_ASPECT = 1.28;
+  const desktopNotice = document.getElementById('desktop-only-notice');
+
+  function isMobileOrTabletUA() {
+    if (navigator.userAgentData && typeof navigator.userAgentData.mobile === 'boolean') {
+      if (navigator.userAgentData.mobile) return true;
+    }
+    const ua = navigator.userAgent || '';
+    return /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini|Mobile|Tablet/i.test(ua);
+  }
+
   let vw = window.innerWidth;
   let vh = window.innerHeight;
   let dpr = Math.min(window.devicePixelRatio || 1, 2);
+  let isDesktopAllowed = true;
+  let rafId = null;
+
+  function updateDesktopGate() {
+    const aspect = vw / Math.max(1, vh);
+    const allowed = !isMobileOrTabletUA() && vw >= DESKTOP_MIN_WIDTH && aspect >= DESKTOP_MIN_ASPECT;
+    isDesktopAllowed = allowed;
+
+    if (desktopNotice) {
+      desktopNotice.hidden = allowed;
+    }
+    canvas.hidden = !allowed;
+    canvas.inert = !allowed;
+
+    if (!allowed) {
+      cursor.onLeave();
+      if (rafId !== null) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+    }
+    return allowed;
+  }
 
   const camera = {
     scale: 1,
@@ -199,9 +234,13 @@
     zoomProgress: 0,
 
     resize() {
-      vw = window.innerWidth;
-      vh = window.innerHeight;
+      vw = Math.max(1, window.innerWidth);
+      vh = Math.max(1, window.innerHeight);
       dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+      if (!updateDesktopGate()) {
+        return;
+      }
 
       canvas.width = Math.round(vw * dpr);
       canvas.height = Math.round(vh * dpr);
@@ -214,24 +253,16 @@
       // Compute seamless full-screen base framing:
       // Portrait occupies x: 294..1024 (730px wide) with dramatic black space on left.
       // Anchor bottom-right cleanly on standard widescreen laptops so right shoulder never floats.
-      const aspect = vw / Math.max(1, vh);
-      if (aspect >= 1.28) {
-        const sH = vh / SRC_H;
-        const sW = vw / SRC_W;
-        this.baseScale = Math.max(sH, sW);
-        // Ensure active portrait width (x: 290..1024) always fits horizontally
-        const activeWidth = (SRC_W - 285) * this.baseScale;
-        if (activeWidth > vw * 0.96) {
-          this.baseScale = (vw * 0.96) / (SRC_W - 285);
-        }
-        this.baseOffsetX = vw - SRC_W * this.baseScale;
-        this.baseOffsetY = vh - SRC_H * this.baseScale;
-      } else {
-        // Narrow / tall screens: frame the active portrait cleanly
-        this.baseScale = Math.min(vw / (SRC_W - 270), vh / SRC_H);
-        this.baseOffsetX = vw - SRC_W * this.baseScale;
-        this.baseOffsetY = (vh - SRC_H * this.baseScale) * 0.5;
+      const sH = vh / SRC_H;
+      const sW = vw / SRC_W;
+      this.baseScale = Math.max(sH, sW);
+      // Ensure active portrait width (x: 290..1024) always fits horizontally
+      const activeWidth = (SRC_W - 285) * this.baseScale;
+      if (activeWidth > vw * 0.96) {
+        this.baseScale = (vw * 0.96) / (SRC_W - 285);
       }
+      this.baseOffsetX = vw - SRC_W * this.baseScale;
+      this.baseOffsetY = vh - SRC_H * this.baseScale;
     },
 
     update(elapsed) {
@@ -630,14 +661,33 @@
   // =========================================================================
   // MAIN SIMULATION & RENDER LOOP (60 FPS)
   // =========================================================================
-  camera.resize();
-  window.addEventListener('resize', () => camera.resize());
-
   let startTime = performance.now();
   let lastTime = startTime;
   let manualElapsed = null;
 
+  function scheduleRender() {
+    if (isDesktopAllowed && rafId === null) {
+      lastTime = performance.now();
+      rafId = requestAnimationFrame(renderFrame);
+    }
+  }
+
+  function handleResize() {
+    camera.resize();
+    scheduleRender();
+  }
+
+  camera.resize();
+  window.addEventListener('resize', handleResize);
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', handleResize);
+  }
+
   function renderFrame(now) {
+    rafId = null;
+    if (!isDesktopAllowed) {
+      return;
+    }
     const rawDt = (now - lastTime) * 0.001;
     const dt = clamp(rawDt, 0.001, 0.05);
     lastTime = now;
@@ -1071,7 +1121,7 @@
       ctx.restore();
     }
 
-    requestAnimationFrame(renderFrame);
+    scheduleRender();
   }
 
   // Non-intrusive inspection hook (invisible to users, useful for automated frame verification)
@@ -1089,6 +1139,7 @@
         blink: eyeSystem.blink,
         gazeX: eyeSystem.gazeX,
         gazeY: eyeSystem.gazeY,
+        desktopAllowed: isDesktopAllowed,
       };
     }
   };
@@ -1102,10 +1153,10 @@
     eyeSystem.forcedBlink = clamp(parseFloat(params.get('_blink')) || 0, 0, 1);
   }
   if (params.has('_cx') && params.has('_cy')) {
-    const cx = parseFloat(params.get('_cx')) * window.innerWidth;
-    const cy = parseFloat(params.get('_cy')) * window.innerHeight;
+    const cx = parseFloat(params.get('_cx')) * vw;
+    const cy = parseFloat(params.get('_cy')) * vh;
     cursor.onMove(cx, cy);
   }
 
-  requestAnimationFrame(renderFrame);
+  scheduleRender();
 })();
